@@ -1,0 +1,78 @@
+version: "3.9"
+
+# ─────────────────────────────────────────────────────────────
+# ResearchPilot — Docker Compose (local dev + production)
+#
+# Start:  docker compose up
+# Stop:   docker compose down
+# Rebuild: docker compose up --build
+# ─────────────────────────────────────────────────────────────
+
+services:
+
+  researchpilot:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: runtime
+    container_name: researchpilot_api
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    environment:
+      - APP_HOST=0.0.0.0
+      - APP_PORT=8000
+      - CHROMA_PERSIST_DIR=/app/data/chroma
+      - UPLOAD_DIR=/app/data/uploads
+      - OUTPUT_DIR=/app/data/outputs
+      - CACHE_DIR=/app/data/cache
+    volumes:
+      - researchpilot_data:/app/data
+      - ./:/app:ro               # mount source for development (read-only)
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 15s
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  redis:
+    image: redis:7-alpine
+    container_name: researchpilot_redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  # Optional: ChromaDB as a standalone service
+  chromadb:
+    image: chromadb/chroma:latest
+    container_name: researchpilot_chroma
+    ports:
+      - "8001:8000"
+    volumes:
+      - chroma_data:/chroma/chroma
+    environment:
+      - IS_PERSISTENT=TRUE
+      - ANONYMIZED_TELEMETRY=FALSE
+    restart: unless-stopped
+
+volumes:
+  researchpilot_data:
+  redis_data:
+  chroma_data:
+
+networks:
+  default:
+    name: researchpilot_net
